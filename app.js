@@ -54,6 +54,7 @@ let products = [];
 let orders = [];
 let complaints = [];
 let payments = [];
+let auditLog = [];
 let notifications = [];
 let favorites = JSON.parse(localStorage.getItem("talabatk_favorites") || "[]");
 let cart = JSON.parse(localStorage.getItem("talabatk_cart") || "[]");
@@ -244,10 +245,10 @@ async function afterAuth() {
 async function loadPublic() {
   const [{ data: st }, { data: pr }] = await Promise.all([
     db.from("stores").select("id,name,category,area,phone,image_url,is_active").order("created_at", { ascending: false }),
-    db.from("products").select("id,store_id,name,category,size,price_piasters,discount_percent,stock,image_url,spec,is_active").order("created_at", { ascending: false })
+    db.from("products").select("id,store_id,name,category,size,price_piasters,discount_percent,stock,image_url,spec,is_active,deleted_at").order("created_at", { ascending: false })
   ]);
   stores = st || [];
-  products = (pr || []).filter(p => p.is_active);
+  products = pr || [];
 }
 
 async function loadMine() {
@@ -271,6 +272,12 @@ async function loadMine() {
     .select("id,order_id,store_id,method,status,amount_piasters,commission_rate,commission_piasters,merchant_net_piasters,recorded_at,collected_at")
     .order("recorded_at", { ascending: false }).limit(200);
   payments = pays || [];
+  if (me.role === "admin") {
+    const { data: al } = await db.from("audit_log")
+      .select("id,entity,entity_id,action,from_value,to_value,actor_role,details,created_at")
+      .order("created_at", { ascending: false }).limit(100);
+    auditLog = al || [];
+  } else { auditLog = []; }
   const { data: cmps } = await db.from("complaints")
     .select("id,order_id,author_id,store_id,type,body,status,admin_reply,created_at, stores(name)")
     .order("created_at", { ascending: false }).limit(50);
@@ -302,6 +309,10 @@ function subscribeRealtime() {
 }
 
 /* ---------- العرض ---------- */
+function visibleProducts() {
+  return products.filter(p => p.is_active && !p.deleted_at);
+}
+
 function productRowHTML(p, opts = {}) {
   const st = stores.find(s => s.id === p.store_id);
   const fav = favorites.includes(p.id);
@@ -323,6 +334,7 @@ function productRowHTML(p, opts = {}) {
         ${off ? `<span class="muted" style="text-decoration:line-through;">${money(p.price_piasters)}</span>` : ""}
         <button class="btn ghost sm" onclick="openProductDetail('${p.id}')">التفاصيل</button>
         <button class="btn ghost sm" onclick="toggleFav('${p.id}')">${fav ? "★" : "☆"}</button>
+        ${opts.restock ? `<button class="btn ghost sm" onclick="restock('${p.id}')">＋ مخزون</button>` : ""}
         ${opts.noAdd ? "" : `<button class="btn sm" onclick="addToCart('${p.id}')">+ أضف</button>`}
       </div>
     </div>`;
@@ -388,7 +400,7 @@ function renderAll() {
 
   const q = ($("searchInput")?.value || "").trim().toLowerCase();
   const storesFiltered = stores.filter(s => !q || (s.name || "").toLowerCase().includes(q) || (s.category || "").toLowerCase().includes(q));
-  const prodsFiltered = products.filter(p => !q || (p.name || "").toLowerCase().includes(q) || (p.category || "").toLowerCase().includes(q));
+  const prodsFiltered = visibleProducts().filter(p => !q || (p.name || "").toLowerCase().includes(q) || (p.category || "").toLowerCase().includes(q));
 
   const storeCards = storesFiltered.map(s => `
     <div class="store-card" onclick="openStoreDetail('${s.id}')">
@@ -407,7 +419,7 @@ function renderAll() {
   if ($("allProductsList")) $("allProductsList").innerHTML = prodHtml || emptyState("لا توجد منتجات بعد", "القائمة فارغة حالياً.", "واجهة صاحب المحل", "merchant");
 
   if ($("favoritesList")) {
-    const favs = products.filter(p => favorites.includes(p.id));
+    const favs = visibleProducts().filter(p => favorites.includes(p.id));
     $("favoritesList").innerHTML = favs.map(p => productRowHTML(p)).join("") || emptyState("المفضلة فارغة", "اضغط على ☆ بجانب أي منتج لحفظه هنا.", "تصفح المنتجات", "products");
   }
 
@@ -420,8 +432,8 @@ function renderAll() {
   }
   if ($("merchantProductsList")) {
     const mineIds = new Set((myStore ? [myStore.id] : []));
-    const mineProds = products.filter(p => mineIds.has(p.store_id));
-    $("merchantProductsList").innerHTML = mineProds.map(p => productRowHTML(p, { noAdd: true })).join("")
+    const mineProds = visibleProducts().filter(p => mineIds.has(p.store_id));
+    $("merchantProductsList").innerHTML = mineProds.map(p => productRowHTML(p, { noAdd: true, restock: true })).join("")
       || emptyState(me ? "لا توجد منتجات في محلك" : "سجّل الدخول كصاحب محل", me ? "أضف أول منتج من النموذج أعلاه." : "سجّل الدخول أو أنشئ حساب صاحب محل.", me ? "" : "تسجيل محل", me ? "store-reg" : "auth");
   }
   if ($("merchantPaymentsList")) {
@@ -460,7 +472,7 @@ function renderAll() {
   }
   if ($("driverProfileBox")) {
     $("driverProfileBox").innerHTML = myDriver
-      ? `<div class="prod-row"><div><strong>${esc(myDriver.vehicle_type)}</strong><div class="muted">المناطق: ${esc(myDriver.zones || "غير محددة")} • ${myDriver.is_available ? "متاح" : "غير متاح"}</div></div>
+      ? `<div class="prod-row"><div><strong>${esc(myDriver.vehicle_type)}</strong><div class="muted">مناطق التوصيل: ${esc((myDriver.areas || []).join("، ") || "غير محددة — لن تصلك طلبات")} • ${myDriver.is_available ? "متاح" : "غير متاح"}</div></div>
          <button class="btn ghost sm" onclick="toggleAvailability()">${myDriver.is_available ? "إيقاف الاستقبال" : "تشغيل الاستقبال"}</button></div>`
       : emptyState("سجّل بيانات مكنتك", "سجّل نوع مكنتك ومناطقك لتصلك الطلبات.", "", "");
   }
@@ -468,6 +480,31 @@ function renderAll() {
   if ($("adminOrdersList")) {
     $("adminOrdersList").innerHTML = orders.map(o => orderCardHTML(o, "admin")).join("")
       || emptyState(me && me.role === "admin" ? "لا توجد طلبات بعد" : "هذه اللوحة لحساب الإدارة", me && me.role === "admin" ? "ستظهر كل طلبات المنصة هنا." : "سجّل الدخول بحساب الإدارة.", "", "");
+  }
+  if ($("adminAuditList")) {
+    const labels = { created: "إنشاء طلب", status_change: "تغيير حالة طلب", restock: "تزويد مخزون", soft_delete: "حذف منتج" };
+    $("adminAuditList").innerHTML = auditLog.map(a => {
+      const who = ROLE_LABEL[a.actor_role] || "غير معروف";
+      const val = a.action === "status_change"
+        ? `${STATUS_LABEL[a.from_value] || a.from_value} ← ${STATUS_LABEL[a.to_value] || a.to_value}`
+        : a.action === "created" ? (STATUS_LABEL[a.to_value] || a.to_value)
+        : (a.details ? JSON.stringify(a.details) : "");
+      return `<div class="prod-row"><div><strong>${esc(labels[a.action] || a.action)}</strong> <span class="badge soft">${esc(who)}</span>
+        <div class="muted">${new Date(a.created_at).toLocaleString("ar-EG")} • ${esc(a.entity)} ${a.entity_id ? esc(a.entity_id.slice(0, 8)) : ""}</div>
+        <div class="muted">${esc(val)}</div></div></div>`;
+    }).join("") || emptyState(me && me.role === "admin" ? "لا توجد أحداث بعد" : "هذه اللوحة لحساب الإدارة", "", "", "");
+  }
+  if ($("adminProductsList")) {
+    $("adminProductsList").innerHTML = products.map(p => `
+      <div class="prod-row">
+        <div><strong>${esc(p.name)}</strong> <span class="badge soft">مخزون ${p.stock}</span> ${p.deleted_at ? '<span class="badge soft">محذوف</span>' : ""}
+        <div class="muted">${money(p.price_piasters)}</div></div>
+        ${p.deleted_at ? "" : `<button class="btn err sm" onclick="adminDeleteProduct('${p.id}')">حذف</button>`}
+      </div>`).join("") || emptyState("لا توجد منتجات", "", "", "");
+  }
+  if ($("cmpOrder")) {
+    const opts = orders.map(o => `<option value="${o.id}">${esc(o.order_number)}${o.stores ? " — " + esc(o.stores.name) : ""}</option>`).join("");
+    $("cmpOrder").innerHTML = opts || `<option value="">لا توجد طلبات لك</option>`;
   }
   if ($("adminStats")) {
     $("adminStats").textContent = me && me.role === "admin"
@@ -723,30 +760,56 @@ async function merchantAddProduct() {
     try { imageUrl = await uploadProductImage(fileInput.files[0], storeId); }
     catch (e) { notify("تعذر رفع الصورة: " + e.message, "err"); }
   }
-  const { error } = await db.from("products").insert({
+  const qty = Number($("mpStock").value) || 0;
+  const { data: created, error } = await db.from("products").insert({
     store_id: storeId, name,
     category: ($("mpCat") ? ($("mpCat").value || "").trim() : null) || null,
     size: $("mpSize").value,
     price_piasters: Math.round(price * 100),
     discount_percent: $("mpDiscount") ? Number($("mpDiscount").value || 0) : 0,
-    stock: Number($("mpStock").value) || 0,
     spec: ($("mpSpec") ? ($("mpSpec").value || "").trim() : null) || null,
     image_url: imageUrl
-  });
+  }).select("id").single();
   if (error) return notify(error.message, "err");
+  if (qty > 0 && created) {
+    const r = await db.rpc("restock_product", { p_product_id: created.id, p_quantity: qty });
+    if (r.error) notify("تمت إضافة المنتج، لكن تعذر تزويد المخزون: " + r.error.message, "err");
+  }
   notify("تمت إضافة المنتج", "ok");
   $("mpName").value = ""; $("mpPrice").value = ""; $("mpStock").value = "10";
   if (fileInput) fileInput.value = "";
   await loadPublic(); await loadMine(); renderAll();
 }
 
+async function restock(productId) {
+  const raw = prompt("كم كمية تضيفها للمخزون؟", "10");
+  if (raw === null) return;
+  const qty = Number(raw);
+  if (!qty || qty <= 0) return notify("كمية غير صالحة", "err");
+  const { error } = await db.rpc("restock_product", { p_product_id: productId, p_quantity: qty });
+  if (error) return notify(error.message, "err");
+  notify("تم تزويد المخزون وتسجيل العملية", "ok");
+  await loadPublic(); await loadMine(); renderAll();
+}
+
+async function adminDeleteProduct(productId) {
+  const reason = prompt("سبب الحذف (اختياري):", "");
+  const { error } = await db.rpc("admin_delete_product", { p_product_id: productId, p_reason: reason || null });
+  if (error) return notify(error.message, "err");
+  notify("تم حذف المنتج (حذف ناعم) وتسجيله في السجل", "ok");
+  await loadPublic(); await loadMine(); renderAll();
+}
+
 async function registerDriver() {
   if (!me) { notify("سجّل الدخول أولاً", "err"); return openView("auth"); }
   if (me.role !== "driver" && me.role !== "admin") return notify("حسابك ليس حساب صاحب مكنة", "err");
+  const areas = ($("drZones").value || "").split(/[,،]/).map(x => x.trim()).filter(Boolean);
+  if (!areas.length) return notify("اكتب منطقة واحدة على الأقل — بدونها لن تصلك طلبات", "err");
   const payload = {
     user_id: me.id,
     vehicle_type: $("drType").value,
-    zones: ($("drZones").value || "").trim() || null,
+    zones: areas.join(", "),
+    areas: areas,
     phone: ($("drPhone").value || "").trim() || null
   };
   const { error } = await db.from("drivers").upsert(payload, { onConflict: "user_id" });
@@ -790,11 +853,13 @@ async function submitComplaint() {
   if (!me) { notify("سجّل الدخول أولاً", "err"); return openView("auth"); }
   const body = ($("cmpText").value || "").trim();
   if (!body) return notify("اكتب تفاصيل البلاغ", "err");
+  const orderId = $("cmpOrder") ? $("cmpOrder").value : "";
+  if (!orderId) return notify("اختر الطلب المرتبط بالبلاغ", "err");
   const { error } = await db.from("complaints").insert({
     author_id: me.id,
+    order_id: orderId,
     type: $("cmpType").value,
-    body,
-    store_id: myStore ? myStore.id : (cart.length ? cart[0].store_id : null)
+    body
   });
   if (error) return notify(error.message, "err");
   $("cmpText").value = "";
