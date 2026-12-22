@@ -574,6 +574,10 @@ const DRAWER_ITEMS = [
       state.orders = (ords || []).map(o => ({ id: o.order_number, uuid: o.id, status: STATUS_LABEL[o.status] || o.status, name: o.customer_name || "", phone: o.customer_phone || "", vehicle: o.vehicle_type || "", total: o.total_piasters / 100, items: (o.order_items || []).map(i => ({ name: i.name_snapshot, qty: i.quantity })) }));
       const { data: cmp } = await db.from("complaints").select("id,type,body,status,created_at").order("created_at", { ascending: false }).limit(50);
       state.complaints = (cmp || []).map(c => ({ type: c.type, text: c.body, status: c.status }));
+      if (me.role === "admin") {
+        const { data: drv } = await db.from("drivers").select("id,user_id,vehicle_type,areas");
+        state.drivers = (drv || []).map(d => ({ id: d.user_id, vehicle: d.vehicle_type, areas: d.areas || [] }));
+      } else state.drivers = [];
       if (me.role === "driver") {
         const { data: dr } = await db.from("drivers").select("id,vehicle_type,areas,zones,is_available").eq("user_id", me.id).maybeSingle();
         myDriver = dr || null;
