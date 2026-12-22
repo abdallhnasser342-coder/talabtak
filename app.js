@@ -238,7 +238,7 @@ const DRAWER_ITEMS = [
       const next = ORDER_FLOW[Math.min(ORDER_FLOW.length - 1, idx + 1)];
       const mine = !!(me && me.role === "merchant" && myStore && o.storeId === myStore.id);
       const modeLabel = o.mode === "merchant" ? "توصيل المحل" : "توصيل المنصة";
-      const modeHint = o.mode === "merchant" ? "التوصيل ٢٠ ج.م ليك — عمولة المنصة ١٠٪ على البضاعة فقط" : (o.selfAvail ? "مفيش سائق متاح في المنطقة — تقدر توصّل بنفسك" : "التوصيل عبر سائق المنصة");
+      const modeHint = o.mode === "merchant" ? "التوصيل ٢٠ ج.م ليك — عمولة المنصة ١٠٪ على البضاعة فقط" : ((mine && o.selfAvail) ? "مفيش سائق متاح في المنطقة — تقدر توصّل بنفسك" : "التوصيل عبر سائق المنصة");
       let actions = "";
       if (mine && o.mode !== "merchant" && o.selfAvail && ["تم الإنشاء","بانتظار المحل","جاري التجهيز"].indexOf(o.status) >= 0) {
         actions += `<button class="btn wa sm" onclick="takeSelfDelivery('${o.id}')">التوصيل على المحل</button>`;
