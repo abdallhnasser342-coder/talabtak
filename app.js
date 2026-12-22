@@ -170,6 +170,28 @@ const DRAWER_ITEMS = [
 
   function setProductType(type) { activeProductType = type; renderAll(); }
 
+  function startMerchantSignup() {
+    if (me && me.role === "merchant") { openView("store-reg"); return; }
+    openView("auth");
+    setAuthMode("signup");
+    const roleSel = document.getElementById("authRole");
+    if (roleSel) roleSel.value = "merchant";
+    notify("اختار «صاحب محل» وكمّل بياناتك — الحساب بيفتح واجهة المحل على طول", "ok");
+  }
+
+  function merchantInvitePanel() {
+    return `<div class="card" style="text-align:center;padding:26px 18px;">
+      <div style="font-size:42px;line-height:1">🏪</div>
+      <h2 style="margin:10px 0 6px">المنصة لسه جديدة — كن أول محل</h2>
+      <p class="muted" style="margin:0 auto 16px;max-width:520px">مفيش منتجات معروضة لحد الآن. سجّل محلك، ضيف منتجاتك بصورها وأسعارها، وأول ما عميل يطلب هتلاقي الطلب مستنيك هنا على طول.</p>
+      <button class="btn wa" onclick="startMerchantSignup()">سجّل محلك</button>
+    </div>`;
+  }
+
+  function categoryInviteLine() {
+    return `<div class="empty-box"><strong>مفيش منتجات في النوع ده لسه</strong><p class="muted">لو عندك محل بيبيع النوع ده، سجّله وضيف منتجاتك — أول محل يظهر هنا.</p><button class="btn wa sm" onclick="startMerchantSignup()">سجّل محلك</button></div>`;
+  }
+
   function renderAll() {
     const cartCount = state.cart.reduce((s, i) => s + i.qty, 0);
     const badge = document.getElementById("cartBadge");
@@ -197,7 +219,7 @@ const DRAWER_ITEMS = [
     document.getElementById("homeStoresGrid").innerHTML = storeCards || emptyState("لا توجد محلات", "سجّل أول محل ليظهر قسمه هنا.", "تسجيل محل", "store-reg");
     document.getElementById("allStoresGrid").innerHTML = storeCards || emptyState("لا توجد محلات", "أضف محلاً جديداً للبدء.", "تسجيل محل", "store-reg");
 
-    document.getElementById("homeProductsList").innerHTML = homeProdsFiltered.map(productRowHTML).join("") || emptyState("لا توجد منتجات في هذا النوع", "جرّب نوعاً آخر أو أضف منتجاً من واجهة صاحب المحل.", "واجهة صاحب المحل", "merchant");
+    document.getElementById("homeProductsList").innerHTML = homeProdsFiltered.map(productRowHTML).join("") || (state.products.length === 0 ? merchantInvitePanel() : categoryInviteLine());
     document.getElementById("allProductsList").innerHTML = prodsFiltered.map(productRowHTML).join("") || emptyState("لا توجد منتجات", "القائمة فارغة حالياً.", "إضافة منتج", "merchant");
 
     // إدارة المحلات (تعديل وحذف)
