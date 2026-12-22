@@ -624,14 +624,17 @@ function removeFromCart(productId) {
 async function applyCoupon(code) {
   const c = (code || "").trim().toUpperCase();
   if (!c) { coupon = null; saveCart(); renderAll(); return notify("أدخل كود الخصم", "err"); }
-  const { data, error } = await db.from("coupons").select("code,discount_piasters,min_subtotal_piasters").eq("code", c).eq("is_active", true).maybeSingle();
+  const { data, error } = await db.from("coupons").select("code,discount_piasters,percent,max_discount_piasters,min_subtotal_piasters").eq("code", c).eq("is_active", true).maybeSingle();
   if (error || !data) { coupon = null; saveCart(); renderAll(); return notify("كود غير صالح", "err"); }
   const subtotal = cart.reduce((s, i) => s + i.unit * i.qty, 0);
   if (subtotal < data.min_subtotal_piasters) {
     coupon = null; saveCart(); renderAll();
     return notify(`الكوبون يعمل على طلبات من ${money(data.min_subtotal_piasters)} فأكثر`, "err");
   }
-  coupon = { code: data.code, amount: Math.min(data.discount_piasters, subtotal) };
+  const amount = data.percent != null
+    ? Math.min(Math.round(subtotal * Number(data.percent) / 100), data.max_discount_piasters || 100000000)
+    : Math.min(data.discount_piasters, subtotal);
+  coupon = { code: data.code, amount };
   saveCart(); renderAll();
   notify("تم تطبيق الكوبون — يُعتمد نهائياً على الخادم", "ok");
 }
@@ -704,7 +707,10 @@ async function submitOrder() {
     p_notes: null
   });
   if (btn) { btn.disabled = false; btn.textContent = "تأكيد الطلب"; }
-  if (error) return notify("تعذر إنشاء الطلب: " + error.message, "err");
+  if (error) {
+    const msg = /[\u0600-\u06FF]/.test(error.message || "") ? error.message : "تعذر إنشاء الطلب: " + error.message;
+    return notify(msg, "err");
+  }
   const order = Array.isArray(data) ? data[0] : data;
   notifications.unshift({ text: `تم إنشاء الطلب ${order.order_number} — بانتظار قبول المحل`, time: "الآن" });
   cart = []; coupon = null; saveCart();
