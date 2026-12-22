@@ -62,6 +62,7 @@ let activeView = "home";
 let authMode = "signin";
 let realtimeChannel = null;
 let booted = false;
+let lastFormUser = null;
 
 /* ---------- أدوات ---------- */
 const $ = id => document.getElementById(id);
@@ -469,8 +470,12 @@ function renderAll() {
   if ($("accRole")) $("accRole").textContent = me ? (ROLE_LABEL[me.role] || me.role) : "-";
   if ($("addrArea")) $("addrArea").value = address.area || "";
   if ($("addrLine")) $("addrLine").value = address.line || "";
-  if ($("oName") && me && !$("oName").value) $("oName").value = me.full_name || "";
-  if ($("oPhone") && me && !$("oPhone").value) $("oPhone").value = me.phone || "";
+  if (me && me.id !== lastFormUser) {
+    lastFormUser = me.id;
+    if ($("oName")) $("oName").value = me.full_name || "";
+    if ($("oPhone")) $("oPhone").value = me.phone || "";
+  }
+  if (!me) lastFormUser = null;
 
   renderNotifications();
   buildNav();
