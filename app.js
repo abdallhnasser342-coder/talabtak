@@ -465,6 +465,10 @@ function renderAll() {
       : emptyState("سجّل بيانات مكنتك", "سجّل نوع مكنتك ومناطقك لتصلك الطلبات.", "", "");
   }
 
+  if ($("adminOrdersList")) {
+    $("adminOrdersList").innerHTML = orders.map(o => orderCardHTML(o, "admin")).join("")
+      || emptyState(me && me.role === "admin" ? "لا توجد طلبات بعد" : "هذه اللوحة لحساب الإدارة", me && me.role === "admin" ? "ستظهر كل طلبات المنصة هنا." : "سجّل الدخول بحساب الإدارة.", "", "");
+  }
   if ($("adminStats")) {
     $("adminStats").textContent = me && me.role === "admin"
       ? `المحلات: ${stores.length} | المنتجات: ${products.length} | الطلبات: ${orders.length} | الشكاوى: ${complaints.length} | إجمالي العمولات المحصّلة: ${money(payments.filter(p => p.status === "collected").reduce((a, p) => a + p.commission_piasters, 0))}`
