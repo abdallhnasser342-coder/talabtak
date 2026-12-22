@@ -53,6 +53,7 @@ let stores = [];
 let products = [];
 let orders = [];
 let complaints = [];
+let payments = [];
 let notifications = [];
 let favorites = JSON.parse(localStorage.getItem("talabatk_favorites") || "[]");
 let cart = JSON.parse(localStorage.getItem("talabatk_cart") || "[]");
@@ -266,6 +267,10 @@ async function loadMine() {
     .limit(100);
   if (oerr) notify("تعذر تحميل الطلبات: " + oerr.message, "err");
   orders = ords || [];
+  const { data: pays } = await db.from("payments")
+    .select("id,order_id,store_id,method,status,amount_piasters,commission_rate,commission_piasters,merchant_net_piasters,recorded_at,collected_at")
+    .order("recorded_at", { ascending: false }).limit(200);
+  payments = pays || [];
   const { data: cmps } = await db.from("complaints")
     .select("id,order_id,author_id,store_id,type,body,status,admin_reply,created_at, stores(name)")
     .order("created_at", { ascending: false }).limit(50);
@@ -361,7 +366,7 @@ function orderCardHTML(o, mode) {
       <strong>${esc(o.order_number)}</strong> ${statusBadge(o.status)}
       <div class="muted">${esc(stName)} • ${new Date(o.created_at).toLocaleString("ar-EG")}</div>
       <div class="muted">${esc(o.customer_name || "")} • ${esc(o.customer_phone || "")} • ${esc(o.address_area || "")} ${esc(o.address_line || "")}</div>
-      <div class="muted">وسيلة التوصيل: ${esc(o.vehicle_type || "-")}</div>
+      <div class="muted">وسيلة التوصيل: ${esc(o.vehicle_type || "-")} • الدفع: عند التسليم (كاش)</div>
       <div style="margin-top:6px;">${items}</div>
       <div class="muted" style="font-weight:800;">المنتجات ${money(o.subtotal_piasters)} • خصم المنتجات ${money(o.discount_piasters)}${o.coupon_code ? ` • كوبون ${esc(o.coupon_code)} (${money(o.coupon_discount_piasters)})` : ""} • التوصيل ${money(o.delivery_fee_piasters)} • <strong>الإجمالي ${money(o.total_piasters)}</strong></div>
     </div>
@@ -419,6 +424,23 @@ function renderAll() {
     $("merchantProductsList").innerHTML = mineProds.map(p => productRowHTML(p, { noAdd: true })).join("")
       || emptyState(me ? "لا توجد منتجات في محلك" : "سجّل الدخول كصاحب محل", me ? "أضف أول منتج من النموذج أعلاه." : "سجّل الدخول أو أنشئ حساب صاحب محل.", me ? "" : "تسجيل محل", me ? "store-reg" : "auth");
   }
+  if ($("merchantPaymentsList")) {
+    const minePays = payments.filter(p => myStore && p.store_id === myStore.id);
+    const collected = minePays.filter(p => p.status === "collected");
+    const totalNet = collected.reduce((a, p) => a + p.merchant_net_piasters, 0);
+    const totalComm = collected.reduce((a, p) => a + p.commission_piasters, 0);
+    const payLabel = { pending: "عند التسليم", collected: "محصّل", void: "ملغي" };
+    const rows = minePays.map(p => {
+      const o = orders.find(x => x.id === p.order_id);
+      return `<div class="prod-row">
+        <div><strong>${esc(o ? o.order_number : p.order_id.slice(0, 8))}</strong> <span class="badge soft">${payLabel[p.status] || p.status}</span>
+        <div class="muted">قيمة الطلب ${money(p.amount_piasters)} • عمولة المنصة ${money(p.commission_piasters)} (${(Number(p.commission_rate) * 100).toFixed(1)}%) • <strong>صافي محلك ${money(p.merchant_net_piasters)}</strong></div></div>
+      </div>`;
+    }).join("");
+    $("merchantPaymentsList").innerHTML =
+      `<p class="muted" style="font-weight:800;margin-bottom:8px;">إجمالي المحصّل: صافي ${money(totalNet)} • عمولة المنصة ${money(totalComm)}</p>`
+      + (rows || emptyState("لا توجد حركات مالية بعد", "كل طلب مقبول يسجل عمولته وصافي المحل تلقائياً.", "", ""));
+  }
   if ($("merchantOrdersList")) {
     const mine = orders.filter(o => myStore && o.store_id === myStore.id);
     $("merchantOrdersList").innerHTML = mine.map(o => orderCardHTML(o, "merchant")).join("")
@@ -445,7 +467,7 @@ function renderAll() {
 
   if ($("adminStats")) {
     $("adminStats").textContent = me && me.role === "admin"
-      ? `المحلات: ${stores.length} | المنتجات: ${products.length} | الطلبات: ${orders.length} | الشكاوى: ${complaints.length}`
+      ? `المحلات: ${stores.length} | المنتجات: ${products.length} | الطلبات: ${orders.length} | الشكاوى: ${complaints.length} | إجمالي العمولات المحصّلة: ${money(payments.filter(p => p.status === "collected").reduce((a, p) => a + p.commission_piasters, 0))}`
       : "هذه اللوحة لحساب الإدارة فقط.";
   }
   if ($("adminComplaintsList")) {
