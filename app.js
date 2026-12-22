@@ -236,16 +236,30 @@ const DRAWER_ITEMS = [
     document.getElementById("ordersList").innerHTML = state.orders.map(o => {
       const idx = ORDER_FLOW.indexOf(o.status);
       const next = ORDER_FLOW[Math.min(ORDER_FLOW.length - 1, idx + 1)];
+      const mine = !!(me && me.role === "merchant" && myStore && o.storeId === myStore.id);
+      const modeLabel = o.mode === "merchant" ? "توصيل المحل" : "توصيل المنصة";
+      const modeHint = o.mode === "merchant" ? "التوصيل ٢٠ ج.م ليك — عمولة المنصة ١٠٪ على البضاعة فقط" : (o.selfAvail ? "مفيش سائق متاح في المنطقة — تقدر توصّل بنفسك" : "التوصيل عبر سائق المنصة");
+      let actions = "";
+      if (mine && o.mode !== "merchant" && o.selfAvail && ["تم الإنشاء","بانتظار المحل","جاري التجهيز"].indexOf(o.status) >= 0) {
+        actions += `<button class="btn wa sm" onclick="takeSelfDelivery('${o.id}')">التوصيل على المحل</button>`;
+      }
+      if (mine && o.mode === "merchant" && o.status === "جاري التجهيز") {
+        actions += `<button class="btn wa sm" onclick="merchantStartDelivery('${o.id}')">خرجت للتوصيل</button>`;
+      }
+      if (mine && o.mode === "merchant" && o.status === "قيد التوصيل") {
+        actions += `<button class="btn wa sm" onclick="advanceOrder('${o.id}','تم التسليم')">تم التسليم</button>`;
+      }
+      if (!actions) {
+        actions += `<button class="btn ghost sm" onclick="advanceOrder('${o.id}','${next}')">تحديث: ${next}</button>`;
+      }
+      actions += `<button class="btn sm" onclick="reorder('${o.id}')">إعادة طلب</button>`;
       return `<div class="prod-row">
-        <div><strong>${o.id}</strong> — ${o.name} <span class="badge small">${o.status}</span><div class="muted">الوسيلة: ${o.vehicle}</div></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn ghost sm" onclick="advanceOrder('${o.id}','${next}')">تحديث: ${next}</button>
-          <button class="btn sm" onclick="reorder('${o.id}')">إعادة طلب</button>
-        </div>
+        <div><strong>${o.id}</strong> — ${o.name} <span class="badge small">${o.status}</span> <span class="badge soft">${modeLabel}</span><div class="muted">الوسيلة: ${o.vehicle} • ${modeHint}</div></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">${actions}</div>
       </div>`;
     }).join("") || emptyState("لا توجد طلبات بعد", "أنشئ أول طلب من السلة لمتابعة حالاته.", "الذهاب للسلة", "cart");
 
-    document.getElementById("driverOrdersList").innerHTML = state.orders.map(o => `
+    document.getElementById("driverOrdersList").innerHTML = state.orders.filter(o => o.mode !== "merchant").map(o => `
       <div class="prod-row">
         <div><strong>${o.id}</strong> — ${o.name} <span class="badge soft">${o.status}</span></div>
         <div style="display:flex;gap:6px;">
@@ -570,8 +584,8 @@ const DRAWER_ITEMS = [
     if (me) {
       const { data: favs } = await db.from("favorites").select("product_id");
       state.favorites = (favs || []).map(f => f.product_id);
-      const { data: ords } = await db.from("orders").select("id,order_number,status,customer_name,customer_phone,vehicle_type,total_piasters,created_at,order_items(name_snapshot,quantity)").order("created_at", { ascending: false }).limit(100);
-      state.orders = (ords || []).map(o => ({ id: o.order_number, uuid: o.id, status: STATUS_LABEL[o.status] || o.status, name: o.customer_name || "", phone: o.customer_phone || "", vehicle: o.vehicle_type || "", total: o.total_piasters / 100, items: (o.order_items || []).map(i => ({ name: i.name_snapshot, qty: i.quantity })) }));
+      const { data: ords } = await db.from("orders").select("id,order_number,status,customer_name,customer_phone,vehicle_type,total_piasters,created_at,store_id,delivery_mode,self_delivery_available,order_items(name_snapshot,quantity)").order("created_at", { ascending: false }).limit(100);
+      state.orders = (ords || []).map(o => ({ id: o.order_number, uuid: o.id, status: STATUS_LABEL[o.status] || o.status, name: o.customer_name || "", phone: o.customer_phone || "", vehicle: o.vehicle_type || "", total: o.total_piasters / 100, storeId: o.store_id, mode: o.delivery_mode || "platform", selfAvail: !!o.self_delivery_available, items: (o.order_items || []).map(i => ({ name: i.name_snapshot, qty: i.quantity })) }));
       const { data: cmp } = await db.from("complaints").select("id,type,body,status,created_at").order("created_at", { ascending: false }).limit(50);
       state.complaints = (cmp || []).map(c => ({ type: c.type, text: c.body, status: c.status }));
       if (me.role === "admin") {
@@ -724,5 +738,26 @@ const DRAWER_ITEMS = [
       ? `<div class="prod-row"><div><strong>${myDriver.vehicle_type}</strong><div class="muted">مناطق التوصيل: ${(myDriver.areas || []).join("، ") || "غير محددة — لن تصلك طلبات"}</div></div></div>`
       : "";
   };
+
+  async function takeSelfDelivery(code) {
+    if (!me) return notify("سجّل الدخول أولاً", "err");
+    const o = state.orders.find(x => x.id === code);
+    if (!o) return notify("الطلب غير موجود", "err");
+    const r1 = await db.rpc("set_order_delivery_mode", { p_order_id: o.uuid, p_mode: "merchant" });
+    if (r1.error) return notify(r1.error.message || "تعذر تفعيل توصيل المحل", "err");
+    const r2 = await db.rpc("set_order_status", { p_order_id: o.uuid, p_status: "preparing" });
+    if (r2.error) notify(r2.error.message, "err");
+    await loadAll(); renderAll();
+    notify("الطلب بقى «توصيل المحل» — الـ٢٠ ج.م توصيل ليك، وعمولة المنصة ١٠٪ على البضاعة فقط", "ok");
+  }
+
+  async function merchantStartDelivery(code) {
+    const o = state.orders.find(x => x.id === code);
+    if (!o) return notify("الطلب غير موجود", "err");
+    const { error } = await db.rpc("set_order_status", { p_order_id: o.uuid, p_status: "out_for_delivery" });
+    if (error) return notify(error.message, "err");
+    await loadAll(); renderAll();
+    notify("الطلب خرج للتوصيل مع المحل", "ok");
+  }
 
   document.addEventListener("DOMContentLoaded", boot);
