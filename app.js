@@ -249,7 +249,7 @@ const DRAWER_ITEMS = [
       <div class="prod-row">
         <div><strong>${o.id}</strong> — ${o.name} <span class="badge soft">${o.status}</span></div>
         <div style="display:flex;gap:6px;">
-          <button class="btn wa sm" onclick="advanceOrder('${o.id}','قيد التوصيل')">قبول وتوصيل</button>
+          <button class="btn wa sm" onclick="advanceOrder('${o.id}','${o.status==='قيد التوصيل'?'تم التسليم':'قيد التوصيل'}')">${o.status==='قيد التوصيل'?'تم التسليم':'قبول وتوصيل'}</button>
           <button class="btn err sm" onclick="advanceOrder('${o.id}','بانتظار مكنة')">رفض / إعادة إسناد</button>
         </div>
       </div>`).join("") || emptyState("لا توجد طلبات متاحة للسائقين", "عند إنشاء طلب سيظهر هنا لقبوله أو رفضه.", "", "");
