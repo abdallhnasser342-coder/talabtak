@@ -361,7 +361,7 @@
       <div class="form-grid">
         <div><label>اسم السائق</label><input id="drName"></div>
         <div><label>نوع المكنة</label><select id="drType"><option>موتوسيكل</option><option>تروسيكل</option><option>سيارة</option></select></div>
-        <div><label>المناطق</label><input id="drZones"></div>
+        <div><label>مناطق التوصيل (افصل بينها بفاصلة)</label><input id="drZones" placeholder="القاهرة الجديدة، مدينة نصر"></div>
         <div><label>واتساب السائق</label><input id="drPhone"></div>
         <button class="btn" onclick="registerDriver()">حفظ السائق</button>
       </div>
@@ -410,6 +410,10 @@
       <div id="adminStats" class="muted" style="font-weight:800;margin-bottom:10px;"></div>
       <h3 style="margin:6px 0 10px;">كل الطلبات</h3>
       <div id="adminOrdersList"></div>
+      <h3 style="margin:14px 0 10px;">كل المنتجات (حذف ناعم)</h3>
+      <div id="adminProductsList"></div>
+      <h3 style="margin:14px 0 10px;">سجل التدقيق</h3>
+      <div id="adminAuditList"></div>
       <h3 style="margin:14px 0 10px;">الشكاوى</h3>
       <div id="adminComplaintsList"></div>
     </div>
@@ -424,6 +428,7 @@
     <div class="card">
       <h2>مركز المساعدة والشكاوى</h2>
       <div class="form-grid">
+        <div><label>الطلب المرتبط بالبلاغ</label><select id="cmpOrder"></select></div>
         <div><label>نوع البلاغ</label><select id="cmpType"><option>شكوى طلب</option><option>استفسار محل</option><option>بلاغ سائق</option></select></div>
         <div><label>التفاصيل</label><textarea id="cmpText" rows="3" placeholder="اكتب تفاصيل الشكوى أو الاستفسار..."></textarea></div>
         <button class="btn" onclick="submitComplaint()">إرسال البلاغ</button>
@@ -508,6 +513,6 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
