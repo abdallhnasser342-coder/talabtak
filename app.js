@@ -274,7 +274,7 @@ async function loadMine() {
   if (oerr) notify("تعذر تحميل الطلبات: " + oerr.message, "err");
   orders = ords || [];
   const { data: pays } = await db.from("payments")
-    .select("id,order_id,store_id,method,status,amount_piasters,goods_piasters,delivery_fee_piasters,driver_share_piasters,commission_rate,commission_piasters,merchant_net_piasters,platform_net_piasters,recorded_at,collected_at")
+    .select("id,order_id,store_id,method,status,amount_piasters,subtotal_piasters,merchant_discount_piasters,coupon_funded_piasters,goods_piasters,delivery_fee_piasters,driver_share_piasters,commission_rate,commission_piasters,merchant_net_piasters,platform_net_piasters,recorded_at,collected_at")
     .order("recorded_at", { ascending: false }).limit(200);
   payments = pays || [];
   if (me.role === "admin") {
@@ -452,7 +452,7 @@ function renderAll() {
       const o = orders.find(x => x.id === p.order_id);
       return `<div class="prod-row">
         <div><strong>${esc(o ? o.order_number : p.order_id.slice(0, 8))}</strong> <span class="badge soft">${payLabel[p.status] || p.status}</span>
-        <div class="muted">قيمة المنتجات ${money(p.goods_piasters)} • عمولة المنصة ${money(p.commission_piasters)} (${(Number(p.commission_rate) * 100).toFixed(0)}%) • التوصيل ${money(p.delivery_fee_piasters)} (منها ${money(p.driver_share_piasters)} للسائق) • <strong>صافي محلك ${money(p.merchant_net_piasters)}</strong></div></div>
+        <div class="muted">قيمة المنتجات ${money(p.subtotal_piasters)} • خصمك ${money(p.merchant_discount_piasters)} • صافي مبيعاتك ${money(p.goods_piasters)} • عمولة المنصة ${money(p.commission_piasters)} (${(Number(p.commission_rate) * 100).toFixed(0)}%)${p.coupon_funded_piasters > 0 ? ` • كوبون ${money(p.coupon_funded_piasters)} على حساب المنصة (مش منك)` : ""} • التوصيل ${money(p.delivery_fee_piasters)} (منها ${money(p.driver_share_piasters)} للسائق) • <strong>صافي محلك ${money(p.merchant_net_piasters)}</strong></div></div>
       </div>`;
     }).join("");
     $("merchantPaymentsList").innerHTML =
