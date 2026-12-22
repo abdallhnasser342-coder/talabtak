@@ -274,7 +274,7 @@ async function loadMine() {
   if (oerr) notify("تعذر تحميل الطلبات: " + oerr.message, "err");
   orders = ords || [];
   const { data: pays } = await db.from("payments")
-    .select("id,order_id,store_id,method,status,amount_piasters,commission_rate,commission_piasters,merchant_net_piasters,recorded_at,collected_at")
+    .select("id,order_id,store_id,method,status,amount_piasters,goods_piasters,delivery_fee_piasters,driver_share_piasters,commission_rate,commission_piasters,merchant_net_piasters,platform_net_piasters,recorded_at,collected_at")
     .order("recorded_at", { ascending: false }).limit(200);
   payments = pays || [];
   if (me.role === "admin") {
@@ -385,6 +385,7 @@ function orderCardHTML(o, mode) {
       <div class="muted">${esc(o.customer_name || "")} • ${esc(o.customer_phone || "")} • ${esc(o.address_area || "")} ${esc(o.address_line || "")}</div>
       <div class="muted">وسيلة التوصيل: ${esc(o.vehicle_type || "-")} • الدفع: عند التسليم (كاش)</div>
       <div style="margin-top:6px;">${items}</div>
+      ${(function(){ if(mode!=="driver") return ""; const pay=payments.find(p=>p.order_id===o.id); return pay?`<div class="muted" style="font-weight:800;">أجر التوصيل لك: ${money(pay.driver_share_piasters)} • إجمالي التوصيل المدفوع: ${money(pay.delivery_fee_piasters)}</div>`:""; })()}
       <div class="muted" style="font-weight:800;">المنتجات ${money(o.subtotal_piasters)} • خصم المنتجات ${money(o.discount_piasters)}${o.coupon_code ? ` • كوبون ${esc(o.coupon_code)} (${money(o.coupon_discount_piasters)})` : ""} • التوصيل ${money(o.delivery_fee_piasters)} • <strong>الإجمالي ${money(o.total_piasters)}</strong></div>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${actions.join("")}</div>
@@ -451,7 +452,7 @@ function renderAll() {
       const o = orders.find(x => x.id === p.order_id);
       return `<div class="prod-row">
         <div><strong>${esc(o ? o.order_number : p.order_id.slice(0, 8))}</strong> <span class="badge soft">${payLabel[p.status] || p.status}</span>
-        <div class="muted">قيمة الطلب ${money(p.amount_piasters)} • عمولة المنصة ${money(p.commission_piasters)} (${(Number(p.commission_rate) * 100).toFixed(1)}%) • <strong>صافي محلك ${money(p.merchant_net_piasters)}</strong></div></div>
+        <div class="muted">قيمة المنتجات ${money(p.goods_piasters)} • عمولة المنصة ${money(p.commission_piasters)} (${(Number(p.commission_rate) * 100).toFixed(0)}%) • التوصيل ${money(p.delivery_fee_piasters)} (منها ${money(p.driver_share_piasters)} للسائق) • <strong>صافي محلك ${money(p.merchant_net_piasters)}</strong></div></div>
       </div>`;
     }).join("");
     $("merchantPaymentsList").innerHTML =
@@ -513,7 +514,7 @@ function renderAll() {
   }
   if ($("adminStats")) {
     $("adminStats").textContent = me && me.role === "admin"
-      ? `المحلات: ${stores.length} | المنتجات: ${products.length} | الطلبات: ${orders.length} | الشكاوى: ${complaints.length} | إجمالي العمولات المحصّلة: ${money(payments.filter(p => p.status === "collected").reduce((a, p) => a + p.commission_piasters, 0))}`
+      ? `المحلات: ${stores.length} | المنتجات: ${products.length} | الطلبات: ${orders.length} | الشكاوى: ${complaints.length} | إجمالي العمولات المحصّلة: ${money(payments.filter(p => p.status === "collected").reduce((a, p) => a + p.commission_piasters, 0))} | صافي المنصة: ${money(payments.filter(p => p.status === "collected").reduce((a, p) => a + p.platform_net_piasters, 0))} | مدفوع للسائقين: ${money(payments.filter(p => p.status === "collected").reduce((a, p) => a + p.driver_share_piasters, 0))}`
       : "هذه اللوحة لحساب الإدارة فقط.";
   }
   if ($("adminComplaintsList")) {
