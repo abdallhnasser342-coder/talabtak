@@ -188,7 +188,12 @@ async function submitAuth() {
       email, password: pass,
       options: { data: { full_name: name, phone: phone, role: role } }
     });
-    if (error) return notify(error.message, "err");
+    if (error) {
+      const m = /database error saving new user|rate limit/i.test(error.message || "")
+        ? "تم بلوغ حد إنشاء الحسابات مؤقتاً (10 حسابات كل 10 دقائق). جرّب بعد دقائق قليلة."
+        : error.message;
+      return notify(m, "err");
+    }
     if (!data.session) return notify("تم إنشاء الحساب، راجع بريدك لتأكيد الحساب ثم سجّل الدخول", "ok");
     notify("تم إنشاء الحساب وتسجيل الدخول", "ok");
     await afterAuth();
