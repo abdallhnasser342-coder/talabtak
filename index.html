@@ -369,6 +369,7 @@
   <section class="view" id="v-merchant">
     <div class="card">
       <div class="sub-head"><h2>إدارة المحلات المسجلة</h2><button class="btn sm" onclick="openView('store-reg')">+ تسجيل محل</button></div>
+      <div id="merchantRateLine" class="muted" style="font-weight:800;margin-bottom:10px;"></div>
       <div class="edit-box" id="editStoreBox">
         <strong style="display:block;margin-bottom:8px;">تعديل بيانات المحل</strong>
         <input type="hidden" id="esId">
@@ -465,6 +466,11 @@
         </div>
       </div>
       <div id="adminStats" class="muted" style="font-weight:800;margin-bottom:10px;"></div>
+      <div style="border-top:1px solid #eee;margin:14px 0;padding-top:12px;">
+        <h3 style="margin:0 0 6px;">عمولة المحلات</h3>
+        <div class="muted" style="margin-bottom:10px;">الافتراضي ١٠٪ لكل محل جديد. حدد نسبة أقل لمحل معيّن (مثال: ٥٪ للمحلات اللي اتوعدت قبل الزيادة) — الطلبات الجديدة بس هي اللي بتتحسب بالنسبة الجديدة.</div>
+        <div id="adminCommissions"></div>
+      </div>
       <div id="adminComplaintsList"></div>
     </div>
   </section>
@@ -583,7 +589,7 @@
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 <script>
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {

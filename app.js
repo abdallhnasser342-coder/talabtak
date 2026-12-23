@@ -48,9 +48,15 @@ const DRAWER_ITEMS = [
     stores: [], products: [], drivers: [], favorites: [],
     cart: JSON.parse(localStorage.getItem("talabatk_cart") || "[]"),
     coupon: null, couponDiscount: 0,
-    orders: [], notifications: [], complaints: []
+    orders: [], notifications: [], complaints: [], rates: {}
   };
   function saveCart() { localStorage.setItem("talabatk_cart", JSON.stringify(state.cart)); }
+  const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+  function arNum(x) { return String(x).replace(/[0-9]/g, function (d) { return AR_DIGITS[+d]; }); }
+  function rateOf(storeId) { const r = state.rates[storeId]; return (r === undefined || r === null) ? 0.10 : Number(r); }
+  function ratePct(storeId) { return Math.round(rateOf(storeId) * 1000) / 10; }
+  function rateLabel(storeId) { return arNum(ratePct(storeId)) + "٪"; }
+  function merchantKeepsPct(storeId) { return Math.round((100 - ratePct(storeId)) * 10) / 10; }
   let activeStoreId = null;
   let activeProductType = "الكل";
   let draftProductImage = "";
@@ -254,13 +260,18 @@ const DRAWER_ITEMS = [
     const mSel = document.getElementById("mStoreSel");
     if (mSel) mSel.innerHTML = state.stores.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
     document.getElementById("merchantProductsList").innerHTML = state.products.map(productRowHTML).join("");
+    const rateLine = document.getElementById("merchantRateLine");
+    if (rateLine) rateLine.innerHTML = myStore
+      ? `عمولتك على البضاعة: <strong>${rateLabel(myStore.id)}</strong> — الباقي ليك ${arNum(merchantKeepsPct(myStore.id))}٪ من قيمة البضاعة بعد خصوماتك (التوصيل له حسابه لوحده).`
+      : (me && me.role === "admin" ? "الإدارة: تحدد عمولة كل محل من قسم «عمولة المحلات» تحت." : "");
+    renderAdminCommissions();
 
     document.getElementById("ordersList").innerHTML = state.orders.map(o => {
       const idx = ORDER_FLOW.indexOf(o.status);
       const next = ORDER_FLOW[Math.min(ORDER_FLOW.length - 1, idx + 1)];
       const mine = !!(me && me.role === "merchant" && myStore && o.storeId === myStore.id);
       const modeLabel = o.mode === "merchant" ? "توصيل المحل" : "توصيل المنصة";
-      const modeHint = o.mode === "merchant" ? "التوصيل ٢٠ ج.م ليك — عمولة المنصة ١٠٪ على البضاعة فقط" : ((mine && o.selfAvail) ? "مفيش سائق متاح في المنطقة — تقدر توصّل بنفسك" : "التوصيل عبر سائق المنصة");
+      const modeHint = o.mode === "merchant" ? `التوصيل ٢٠ ج.م ليك — عمولة المنصة ${rateLabel(o.storeId)} على البضاعة فقط` : ((mine && o.selfAvail) ? "مفيش سائق متاح في المنطقة — تقدر توصّل بنفسك" : "التوصيل عبر سائق المنصة");
       let actions = "";
       if (mine && o.mode !== "merchant" && o.selfAvail && ["تم الإنشاء","بانتظار المحل","جاري التجهيز"].indexOf(o.status) >= 0) {
         actions += `<button class="btn wa sm" onclick="takeSelfDelivery('${o.id}')">التوصيل على المحل</button>`;
@@ -586,6 +597,35 @@ const DRAWER_ITEMS = [
 
   function restoreDemoData() { notify("لا توجد بيانات تجريبية — كل شيء من قاعدة البيانات", "ok"); }
 
+  function renderAdminCommissions() {
+    const box = document.getElementById("adminCommissions");
+    if (!box) return;
+    if (!me || me.role !== "admin") { box.innerHTML = ""; return; }
+    box.innerHTML = state.stores.map(s => `
+      <div class="prod-row">
+        <div>
+          <strong>${s.name}</strong>
+          <div class="muted">العمولة الحالية: ${rateLabel(s.id)}</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <input id="rate_${s.id}" type="number" min="0" max="50" step="0.5" value="${ratePct(s.id)}" style="width:90px;">
+          <span class="muted">٪</span>
+          <button class="btn sm" onclick="saveStoreRate('${s.id}')">حفظ العمولة</button>
+        </div>
+      </div>`).join("") || emptyState("لا توجد محلات", "سجّل محل الأول.", "", "");
+  }
+
+  async function saveStoreRate(storeId) {
+    if (!me || me.role !== "admin") return notify("تعديل العمولة للإدارة فقط", "err");
+    const el = document.getElementById("rate_" + storeId);
+    const pct = el ? Number(el.value) : NaN;
+    if (!isFinite(pct) || pct < 0 || pct > 50) return notify("النسبة لازم تكون بين ٠ و٥٠", "err");
+    const { error } = await db.rpc("set_store_commission", { p_store_id: storeId, p_rate: pct / 100 });
+    if (error) return notify(error.message || "تعذر حفظ العمولة", "err");
+    await loadAll(); renderAll();
+    notify("تم تحديث عمولة المحل لـ " + arNum(pct) + "٪ — الطلبات الجديدة هتتحسب بالنسبة دي", "ok");
+  }
+
   document.addEventListener("DOMContentLoaded", boot);
 
   /* ======================= طبقة قاعدة البيانات ======================= */
@@ -603,6 +643,9 @@ const DRAWER_ITEMS = [
     const { data: pr } = await db.from("products").select("id,store_id,name,category,size,price_piasters,discount_percent,stock,image_url,spec,is_active,deleted_at").order("created_at", { ascending: false });
     state.products = (pr || []).filter(p => p.is_active && !p.deleted_at).map(p => ({ id: p.id, storeId: p.store_id, name: p.name, cat: p.category || "عام", size: p.size, price: p.price_piasters / 100, stock: p.stock, spec: p.spec || "", imageUrl: p.image_url || "", discount: p.discount_percent || 0 }));
     myStore = me ? (state.stores.find(x => x.ownerId === me.id) || null) : null;
+    state.rates = {};
+    { const { data: scs } = await db.from("store_commissions").select("store_id,rate");
+      (scs || []).forEach(r => { state.rates[r.store_id] = Number(r.rate); }); }
     if (me) {
       const { data: favs } = await db.from("favorites").select("product_id");
       state.favorites = (favs || []).map(f => f.product_id);
@@ -770,7 +813,7 @@ const DRAWER_ITEMS = [
     const r2 = await db.rpc("set_order_status", { p_order_id: o.uuid, p_status: "preparing" });
     if (r2.error) notify(r2.error.message, "err");
     await loadAll(); renderAll();
-    notify("الطلب بقى «توصيل المحل» — الـ٢٠ ج.م توصيل ليك، وعمولة المنصة ١٠٪ على البضاعة فقط", "ok");
+    notify(`الطلب بقى «توصيل المحل» — الـ٢٠ ج.م توصيل ليك، وعمولة المنصة ${rateLabel(o.storeId)} على البضاعة فقط`, "ok");
   }
 
   async function merchantStartDelivery(code) {
