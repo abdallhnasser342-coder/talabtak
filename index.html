@@ -207,6 +207,9 @@
     .footer-links button:hover { color: var(--orange); }
       .auth-chip { background:#fff; color:var(--orange,#f55905); border:none; border-radius:999px; padding:7px 14px; font-weight:900; font-size:12px; cursor:pointer; margin-right:auto; max-width:52vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   </style>
+<link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#f55905">
+  <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
 
@@ -581,5 +584,12 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="app.js?v=6"></script>
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
+  </script>
 </body>
 </html>
